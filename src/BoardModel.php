@@ -297,6 +297,7 @@ final class BoardModel
                 $r['due_raw'], $r['urgency'], $r['dept'], $r['org'], $r['subject'], $r['overdue']);
         }
         ksort($parts);
+        // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- change fingerprint of the board, not a security use
         return sha1((string) json_encode($parts));
     }
 

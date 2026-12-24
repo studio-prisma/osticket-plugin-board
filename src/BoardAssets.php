@@ -22,6 +22,7 @@ final class BoardAssets
         foreach (array_keys(self::FILES) as $name) {
             $mtime = max($mtime, (int) @filemtime(self::path($name)));
         }
+        // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- cache buster for asset URLs, not a security use
         return substr(sha1(BoardPlugin::VERSION . ':' . $mtime), 0, 10);
     }
 
