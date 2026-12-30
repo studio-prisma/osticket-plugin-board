@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+
+- Live refresh notices task changes. A task added, removed, closed or reopened elsewhere now updates the "open tasks" badge within the refresh interval; before, only the next board load did. Tasks the agent may not open don't trigger a refresh.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added

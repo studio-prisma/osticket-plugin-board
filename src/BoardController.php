@@ -186,7 +186,7 @@ final class BoardController
             'notice'        => self::takeNotice(),
             'refresh_url'   => $s['refresh_seconds'] > 0 ? $base . '/state' : '',
             'refresh_seconds' => $s['refresh_seconds'],
-            'signature'     => BoardModel::signature($view['result']['rows']),
+            'signature'     => BoardModel::signature($view['result']['rows'], $tasks['state']),
         ));
 
         $q = $view['queue'];
@@ -420,9 +420,11 @@ final class BoardController
         }
         // The page's own filters travel along; nothing is remembered here.
         $view = self::staffView($thisstaff, array_intersect_key($_GET, array('queue' => 1, 'team' => 1, 'team_set' => 1)), false);
+        $rows = $view['result']['rows'];
+        $tasks = self::taskIndex(array_column($rows, 'id'), $thisstaff, false);
         return self::json(200, array(
-            'signature' => BoardModel::signature($view['result']['rows']),
-            'count'     => count($view['result']['rows']),
+            'signature' => BoardModel::signature($rows, $tasks['state']),
+            'count'     => count($rows),
         ));
     }
 
@@ -984,23 +986,29 @@ final class BoardController
      * number finds its ticket. Same per-task rule as the quick view, so
      * neither counts nor finds a task the panel leaves out. The ticket IDs
      * come from the board query, which already applied the agent's ticket
-     * visibility.
+     * visibility. 'state' lists the tasks with open or closed, for the live
+     * refresh. That check runs every minute and passes $titles = false:
+     * osTicket reads each title with a query of its own.
      *
      * @param int[] $ticketIds
-     * @return array{open: array<int, int>, search: array<int, string[]>}
+     * @return array{open: array<int, int>, search: array<int, string[]>, state: array<int, string[]>}
      */
-    public static function taskIndex(array $ticketIds, Staff $staff): array
+    public static function taskIndex(array $ticketIds, Staff $staff, bool $titles = true): array
     {
         $open = array();
         $search = array();
+        $state = array();
         foreach (self::tasksOf($ticketIds, $staff, false) as $task) {
             $tid = (int) $task->get('object_id');
             if ($task->isOpen()) {
                 $open[$tid] = ($open[$tid] ?? 0) + 1;
             }
-            $search[$tid][] = '#' . $task->getNumber() . ' ' . $task->getTitle();
+            $state[$tid][] = (int) $task->getId() . ($task->isOpen() ? '+' : '-');
+            if ($titles) {
+                $search[$tid][] = '#' . $task->getNumber() . ' ' . $task->getTitle();
+            }
         }
-        return array('open' => $open, 'search' => $search);
+        return array('open' => $open, 'search' => $search, 'state' => $state);
     }
 
     /**

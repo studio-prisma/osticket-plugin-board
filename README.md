@@ -52,7 +52,7 @@ Sub-tickets are read from `ost_ticket.ticket_pid`. That's the column osTicket's 
 
 No core file is patched and no file is copied outside the plugin folder. The plugin uses hooks osTicket 1.18 has: `Application::registerStaffApp()` for the menu entry, the `ajax.scp` and `ajax.client` signals for its routes. The portal navigation entry and the agent panel's "Board" tab go in through an output buffer, because neither navigation has a hook for them.
 
-Why `ajax.php` and not osTicket's `apps/` folder: in 1.18.4 neither app dispatcher can be reached. `apps/dispatcher.php` dies with a fatal error (it requires `client.inc.php` by a path that doesn't resolve from `apps/`), and `scp/apps/dispatcher.php` refuses direct calls and expects an `scp/apps.php` the release doesn't ship.
+Why `ajax.php` and not osTicket's `apps/` folder: in 1.18.4 and 1.18.5 neither app dispatcher can be reached, and osTicket's development branch is unchanged (checked December 2026). `apps/dispatcher.php` dies with a fatal error (it requires `client.inc.php` by a path that doesn't resolve from `apps/`), and `scp/apps/dispatcher.php` refuses direct calls and expects an `scp/apps.php` the release doesn't ship. The alternatives cost more than they bring: an own entry file under `scp/` would have to be copied outside the plugin folder and lives through no core update, a core patch has to be carried along with every release. The price of `ajax.php` is that code treating it as "not a page" skips the board; the plugin sets up navigation and account checks itself. To be reopened when osTicket ships a working dispatcher.
 
 ---
 
@@ -139,7 +139,6 @@ Not verified: osTicket 1.17, Nginx, MySQL instead of MariaDB, other portal theme
 - **Rows don't change ownership.** In a grouped view a card moves between statuses within its row; dropping it into another organisation's or agent's row does nothing. Reassign through the quick view.
 - **Due tags are for what needs attention:** overdue, today, tomorrow. A due date days away (often just the default SLA) gets no tag; "Sort: Due date" still orders by it.
 - **Live refresh reloads the whole board** in the background when something changed, and it pauses in background tabs. With many agents and short intervals that's one extra page render per agent per change; 60 seconds is the default for a reason.
-- **Task changes don't trigger the live refresh.** A task added or closed elsewhere updates the card badge on the next board load; the quick view always loads fresh.
 - **Dragging changes the status only.** Assignment, priority and the rest go through the quick view. The order of cards within a column isn't stored.
 - **Children don't follow.** Moving a parent card changes the parent only. Sub-tickets keep their status.
 - **Disabled statuses** (Admin Panel → Lists → Ticket Status → Disable) get no column and aren't offered in the quick view or the settings' status pickers, as in osTicket's own status menu. While tickets still sit in one, its column stays, marked, so they don't drop off the board: cards can be moved out of it, not into it. Undo from the toast can't move a ticket back into a disabled status either.

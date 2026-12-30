@@ -25,6 +25,12 @@ function changeElsewhere(ticketId, statusId) {
   sql(`UPDATE ost_ticket SET status_id=${Number(statusId)}, updated=NOW() WHERE ticket_id=${Number(ticketId)}`);
 }
 
+// Closes or reopens a task the same way. Bit 1 of flags is TaskModel::ISOPEN;
+// the ticket row stays untouched, so only the task can change the board.
+function taskElsewhere(taskId, open) {
+  sql(`UPDATE ost_task SET flags=${open ? 'flags | 1' : 'flags & ~1'}, closed=${open ? 'NULL' : 'NOW()'} WHERE id=${Number(taskId)}`);
+}
+
 function moveVia(page, ticketId, statusId) {
   return page.evaluate(async ({ ticketId, statusId }) => {
     const token = document.querySelector('meta[name="csrf_token"]').content;
@@ -164,6 +170,44 @@ test.describe('live refresh', () => {
     } finally {
       // A failure must not leave G1 in progress for the specs after this one.
       changeElsewhere(t.G1, seed.status.open);
+    }
+  });
+
+  test('a task closed elsewhere updates the badge without a reload', async ({ page }) => {
+    const errors = watchErrors(page);
+    await staffLogin(page, env.SPB_ADMIN_USER, env.SPB_ADMIN_PASS);
+    await openBoard(page, 'queue=all&group=&sort=updated');
+    const badge = page.locator(`.spb-card[data-number="${n.A1}"] .spb-tasks-badge`).first();
+    await expect(badge).toHaveText('2 open tasks');
+    await page.evaluate(() => { window.spbSamePage = true; });
+    try {
+      taskElsewhere(seed.tasks.T2, false);
+      await expect(badge).toHaveText('1 open task', { timeout: 40000 });
+      expect(await page.evaluate(() => window.spbSamePage)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally {
+      taskElsewhere(seed.tasks.T2, true);
+    }
+  });
+
+  test('state endpoint: a task the agent may not open changes nothing', async ({ page }) => {
+    await staffLogin(page, env.SPB_AGENT_USER, env.SPB_AGENT_PASS);
+    await openBoard(page, 'queue=all');
+    const read = () => page.evaluate(async () => (await (await fetch('/scp/ajax.php/board/state')).json()).signature);
+    const attach = (id, ticketId) => sql(`UPDATE ost_task SET object_id=${Number(ticketId)} WHERE id=${Number(id)}`);
+    try {
+      // Support task on a Sales ticket: out of reach for this agent while open.
+      taskElsewhere(seed.tasks.T4, true);
+      const before = await read();
+      attach(seed.tasks.T4, t.A1);
+      expect(await read()).toBe(before);
+      // Sales task on the same ticket.
+      taskElsewhere(seed.tasks.T5, true);
+      expect(await read()).not.toBe(before);
+    } finally {
+      attach(seed.tasks.T4, t.S1);
+      taskElsewhere(seed.tasks.T4, false);
+      taskElsewhere(seed.tasks.T5, false);
     }
   });
 

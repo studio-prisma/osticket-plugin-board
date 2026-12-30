@@ -409,6 +409,17 @@ check('signature: order of rows does not matter', $sigA === BoardModel::signatur
 check('signature: changes with status, assignee, due', $sigA !== BoardModel::signature(array(row(1, 2), row(2, 2)))
     && $sigA !== BoardModel::signature(array(row(1, 1, 0, array('assignee' => 'Ann')), row(2, 2)))
     && $sigA !== BoardModel::signature(array(row(1, 1, 0, array('due_raw' => '2026-10-11 09:00:00')), row(2, 2))));
+$sigT = static function (array $tasks) {
+    return BoardModel::signature(array(row(1, 1), row(2, 2)), $tasks);
+};
+$sigOne = $sigT(array(1 => array('7+')));
+check('signature: no tasks is the same as none passed', $sigA === $sigT(array()));
+check('signature: changes with a task added, closed, moved to another ticket', $sigOne !== $sigA
+    && $sigOne !== $sigT(array(1 => array('7-')))
+    && $sigOne !== $sigT(array(2 => array('7+'))));
+check('signature: one task closed and one added keeps the count, still a change',
+    $sigOne !== $sigT(array(1 => array('7-', '8+'))));
+check('signature: tasks of tickets not on the board are ignored', $sigA === $sigT(array(9 => array('9+'))));
 
 $session = array();
 check('option: default, select, remember, junk falls back', BoardController::selectedOption(array(), $session, 'sort', BoardModel::SORTS) === 'updated'
