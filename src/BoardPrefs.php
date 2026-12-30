@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Per-agent board preferences: the last queue, sort, grouping and team
- * filter, and named views.
+ * filter, named views, and the column layout (BoardLayout).
  *
  * Stored in osTicket's own config table under the namespace
  * "studio-prisma.board.staff.<staff id>", key "prefs", as JSON. No schema of
@@ -31,7 +31,7 @@ final class BoardPrefs
     private const NAMESPACE_PREFIX = 'studio-prisma.board.staff.';
     private const KEY = 'prefs';
 
-    /** @return array{queue:int, sort:string, group:string, teams:int[], views:array} */
+    /** @return array{queue:int, sort:string, group:string, teams:int[], views:array, layout:?array} */
     public static function load(int $staffId): array
     {
         $config = self::config($staffId);
@@ -58,7 +58,7 @@ final class BoardPrefs
      * dropped, so a broken row never breaks the board.
      *
      * @param mixed $raw
-     * @return array{queue:int, sort:string, group:string, teams:int[], views:array}
+     * @return array{queue:int, sort:string, group:string, teams:int[], views:array, layout:?array}
      */
     public static function decode($raw): array
     {
@@ -84,6 +84,8 @@ final class BoardPrefs
             'group' => is_string($group) && in_array($group, BoardModel::GROUPS, true) ? $group : '',
             'teams' => self::teamIds($raw['teams'] ?? array()),
             'views' => $views,
+            // null = no layout of their own, the default applies.
+            'layout' => BoardLayout::decode($raw['layout'] ?? null),
         );
     }
 

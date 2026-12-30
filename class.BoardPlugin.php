@@ -12,7 +12,7 @@ declare(strict_types=1);
  *                 before Tasks (NavInjector), because StaffNav builds its
  *                 tabs without a hook. The ajax.scp signal of scp/ajax.php receives
  *                 /board, /board/move, /board/act, /board/state, /board/panel/{id},
- *                 /board/note, /board/view and /board/assets/*.
+ *                 /board/note, /board/view, /board/columns and /board/assets/*.
  *   Start page    scp/index.php (logo, login without a target) is buffered and
  *                 answered with a redirect to the board once the agent is
  *                 known to be fully signed in (BoardLanding).
@@ -36,6 +36,7 @@ require_once INCLUDE_DIR . 'class.dispatcher.php';
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/src/BoardModel.php';
+require_once __DIR__ . '/src/BoardLayout.php';
 require_once __DIR__ . '/src/BoardPrefs.php';
 require_once __DIR__ . '/src/BoardRenderer.php';
 require_once __DIR__ . '/src/BoardActions.php';
@@ -50,7 +51,7 @@ require_once __DIR__ . '/src/BoardAiTools.php';
 class BoardPlugin extends Plugin
 {
     /** Mirrors plugin.php; used for cache-busting the asset URLs only. */
-    public const VERSION = '0.8.0';
+    public const VERSION = '0.9.0';
 
     /** Route bases, relative to ROOT_PATH. */
     public const STAFF_BASE = 'scp/ajax.php/board';
@@ -159,6 +160,9 @@ class BoardPlugin extends Plugin
         }));
         $dispatcher->append(url_post('^/board/view$', static function () {
             return BoardController::staffSaveView();
+        }));
+        $dispatcher->append(url_post('^/board/columns$', static function () {
+            return BoardController::staffColumns();
         }));
         $dispatcher->append(url_get('^/board/assets/(board\.css|board\.js)$', static function ($name) {
             return BoardController::asset((string) $name);

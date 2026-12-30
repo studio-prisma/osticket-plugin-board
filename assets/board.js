@@ -1,6 +1,6 @@
 /*
  * Ticket Board for osTicket: drag and drop, quick view, actions, live
- * refresh and the team filter for the agent board; the search field for
+ * refresh, the team filter and the column layout for the agent board; the search field for
  * both boards.
  *
  * On the client board only the search runs; everything else acts on a
@@ -67,6 +67,7 @@
     var dragged = null;
     var busy = false;
     var lastInput = 0;
+    var columns = null;
 
     function board() {
       return wrap.querySelector('.spb-board');
@@ -149,6 +150,7 @@
         var count = lane.querySelector('.spb-lane-head .spb-count');
         if (count) count.textContent = String(lane.querySelectorAll('.spb-cards > .spb-card').length);
       });
+      if (columns) columns.sync();
     }
 
     // Disabled in the status list: shown while it holds cards, never a target.
@@ -246,8 +248,9 @@
       var cols = columnsFor(card);
       var step = e.key === 'ArrowRight' ? 1 : -1;
       var i = cols.indexOf(card.closest('.spb-col')) + step;
-      // A disabled status's column is passed over, as in the core menu.
-      while (cols[i] && isDisabled(cols[i])) i += step;
+      // A disabled status's column is passed over, as in the core menu, and
+      // so is a hidden one: the card would vanish.
+      while (cols[i] && (isDisabled(cols[i]) || cols[i].classList.contains('spb-col-hidden'))) i += step;
       var target = cols[i];
       if (!target) return;
       e.preventDefault();
@@ -276,7 +279,7 @@
       idle: function () {
         var popup = document.getElementById('popup');
         var active = document.activeElement;
-        return !dragged && !busy
+        return !dragged && !busy && !(columns && columns.busy())
           && Date.now() - lastInput > 8000
           && !(popup && popup.offsetParent)
           // The search field doesn't count: the filter is reapplied after
@@ -289,6 +292,7 @@
         if (panel) panel.refreshIfOpen();
       }
     });
+    columns = initColumns(wrap, i18n, say, board);
     refreshCounts();
   }
 
@@ -401,7 +405,7 @@
      */
     function nextOpenCard(id) {
       var cards = Array.prototype.slice.call(wrap.querySelectorAll(
-        '.spb-board .spb-col[data-state="open"] .spb-cards > .spb-card'));
+        '.spb-board .spb-col[data-state="open"]:not(.spb-col-hidden) .spb-cards > .spb-card'));
       var i = cards.findIndex(function (c) { return c.dataset.ticketId === String(id); });
       if (i < 0) return null;
       var next = cards[i + 1] || cards[i - 1];
@@ -754,7 +758,8 @@
    * server), the field hides the cards that don't contain every word.
    * Case and accents don't matter. Works on both boards; on the agent board
    * a link hands the words to osTicket's own search when nothing matches
-   * or the board was cut at its card limit. Survives live refresh and
+   * or the board was cut at its card limit. The buttons next to it filter
+   * the same way by due date (data-due on the card). Survives live refresh and
    * reloads in the same tab (sessionStorage).
    */
   function fold(s) {
@@ -775,6 +780,14 @@
     var truncated = bar.dataset.truncated === '1';
     var key = 'spb:search:' + location.pathname;
     var cache = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var dueKey = 'spb:due:' + location.pathname;
+    var dueButtons = Array.prototype.slice.call(bar.querySelectorAll('[data-spb-due]'));
+    var due = '';
+
+    function isDue(card, filter) {
+      var d = card.dataset.due || '';
+      return d === filter || (filter === 'week' && d === 'today');
+    }
 
     function haystack(card) {
       var h = cache ? cache.get(card) : null;
@@ -788,17 +801,36 @@
     function apply() {
       var words = fold(input.value).split(/\s+/).filter(Boolean);
       var cards = wrap.querySelectorAll('.spb-board .spb-cards > .spb-card');
+      var active = words.length > 0 || due !== '';
       var shown = 0;
       Array.prototype.forEach.call(cards, function (card) {
-        var hit = words.every(function (w) { return haystack(card).indexOf(w) !== -1; });
+        var hit = (due === '' || isDue(card, due)) && words.every(function (w) { return haystack(card).indexOf(w) !== -1; });
         card.hidden = !hit;
         if (hit) shown++;
       });
       Array.prototype.forEach.call(wrap.querySelectorAll('.spb-board .spb-lane'), function (lane) {
-        lane.hidden = words.length > 0 && !lane.querySelector('.spb-cards > .spb-card:not([hidden])');
+        lane.hidden = active && !lane.querySelector('.spb-cards > .spb-card:not([hidden])');
       });
-      wrap.classList.toggle('spb-filtering', words.length > 0);
-      if (!words.length) {
+      // Totals of the board, whatever else is filtered.
+      dueButtons.forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.spbDue === due ? 'true' : 'false');
+        b.querySelector('.spb-due-count').textContent = String(Array.prototype.filter.call(cards, function (card) {
+          return isDue(card, b.dataset.spbDue);
+        }).length);
+      });
+      wrap.classList.toggle('spb-filtering', active);
+      // A match in a hidden or collapsed column shows that column.
+      var hits = {};
+      if (active) {
+        Array.prototype.forEach.call(wrap.querySelectorAll('.spb-board .spb-cards > .spb-card:not([hidden])'), function (card) {
+          hits[card.closest('.spb-col').dataset.statusId] = true;
+        });
+      }
+      Array.prototype.forEach.call(wrap.querySelectorAll('.spb-board .spb-col, .spb-board .spb-col-total'), function (col) {
+        col.classList.toggle('spb-has-hit', !!hits[col.dataset.statusId]);
+      });
+      if (wrap.spbColumnTracks) wrap.spbColumnTracks();
+      if (!active) {
         count.textContent = '';
         if (more) more.hidden = true;
         return;
@@ -811,7 +843,7 @@
         url.searchParams.set('search-type', '');
         url.searchParams.set('query', input.value.trim());
         more.href = url.pathname + url.search;
-        more.hidden = !(shown === 0 || truncated);
+        more.hidden = !words.length || !(shown === 0 || truncated);
       }
     }
 
@@ -830,6 +862,13 @@
         apply();
       }
     });
+    dueButtons.forEach(function (b) {
+      b.addEventListener('click', function () {
+        due = due === b.dataset.spbDue ? '' : b.dataset.spbDue;
+        try { sessionStorage.setItem(dueKey, due); } catch (e) { /* private mode */ }
+        apply();
+      });
+    });
     // "/" jumps into the field, as on many sites, unless typing elsewhere.
     document.addEventListener('keydown', function (e) {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -841,8 +880,351 @@
     });
 
     try { input.value = sessionStorage.getItem(key) || ''; } catch (e) { /* private mode */ }
+    try { due = sessionStorage.getItem(dueKey) || ''; } catch (e) { /* private mode */ }
+    if (!dueButtons.some(function (b) { return b.dataset.spbDue === due; })) due = '';
     wrap.spbSearchApply = apply;
     apply();
+  }
+
+  /*
+   * Column layout: order, hidden and collapsed columns. The board element
+   * is the state: order of the columns in the DOM plus two classes. Every
+   * change applies at once and is saved for the agent; administrators can
+   * make it the default for everyone. Names and labels are rendered on the
+   * server, only existing nodes are moved here.
+   */
+  function initColumns(wrap, i18n, say, board) {
+    var picker = wrap.querySelector('[data-spb-columns]');
+    if (!picker) return null;
+    picker.hidden = false;
+    wrap.classList.add('spb-columns-ready');
+    var list = picker.querySelector('ol');
+    var summary = picker.querySelector('summary');
+    var from = picker.querySelector('[data-spb-columns-from]');
+    var menu = wrap.querySelector('.spb-colmenu');
+    var menuButton = null;
+    var menuAt = null; // where the button was when the menu opened
+    var dragId = null;
+    var last = null; // this tab's latest layout, wins over a live refresh
+    var pending = Promise.resolve();
+    var each = function (nodes, fn) { Array.prototype.forEach.call(nodes, fn); };
+
+    function statusId(el) { return el.dataset.statusId; }
+
+    // One element per column: the shared head row when grouped.
+    function heads() {
+      var b = board();
+      return Array.prototype.slice.call(b.classList.contains('spb-grouped')
+        ? b.querySelectorAll('.spb-head-row > .spb-col-total')
+        : b.querySelectorAll(':scope > .spb-col'));
+    }
+
+    function headOf(id) {
+      return heads().filter(function (h) { return statusId(h) === id; })[0] || null;
+    }
+
+    function rows() {
+      var b = board();
+      if (!b.classList.contains('spb-grouped')) return [b];
+      return Array.prototype.slice.call(b.querySelectorAll('.spb-head-row, .spb-lane-cells'));
+    }
+
+    function read() {
+      var s = { order: [], hidden: [], folded: [] };
+      heads().forEach(function (h) {
+        s.order.push(statusId(h));
+        if (h.classList.contains('spb-col-hidden')) s.hidden.push(statusId(h));
+        if (h.classList.contains('spb-folded')) s.folded.push(statusId(h));
+      });
+      return s;
+    }
+
+    // Same rule as BoardLayout::weave() on the server.
+    function weave(listed, reference) {
+      var out = listed.filter(function (id) { return reference.indexOf(id) >= 0; });
+      var before = null;
+      reference.forEach(function (id) {
+        if (out.indexOf(id) < 0) out.splice(before === null ? 0 : out.indexOf(before) + 1, 0, id);
+        before = id;
+      });
+      return out;
+    }
+
+    function arrange(parent, order) {
+      var kids = Array.prototype.filter.call(parent.children, statusId);
+      var now = kids.map(statusId);
+      var want = weave(order, now);
+      if (want.join() === now.join()) return;
+      want.forEach(function (id) { parent.appendChild(kids[now.indexOf(id)]); });
+    }
+
+    // Grid of the grouped board, same as BoardLayout::tracks().
+    function tracks() {
+      var b = board();
+      if (!b.classList.contains('spb-grouped')) return;
+      var grid = [];
+      var sum = [];
+      heads().forEach(function (h) {
+        var hit = h.classList.contains('spb-has-hit');
+        if (h.classList.contains('spb-col-hidden') && !hit) return;
+        var folded = h.classList.contains('spb-folded') && !hit;
+        grid.push(folded ? '44px' : 'minmax(var(--spb-col-min), 1fr)');
+        sum.push(folded ? '44px' : 'var(--spb-col-min)');
+      });
+      b.style.setProperty('--spb-tracks', grid.join(' ') || 'none');
+      b.style.setProperty('--spb-min', grid.length ? 'calc(' + sum.join(' + ') + ' + ' + 12 * (grid.length - 1) + 'px)' : '0px');
+    }
+
+    function apply(s) {
+      var active = document.activeElement;
+      rows().forEach(function (row) { arrange(row, s.order); });
+      each(board().querySelectorAll('.spb-col, .spb-col-total'), function (col) {
+        if (s.order.indexOf(statusId(col)) < 0) return;
+        col.classList.toggle('spb-col-hidden', s.hidden.indexOf(statusId(col)) >= 0);
+        col.classList.toggle('spb-folded', s.folded.indexOf(statusId(col)) >= 0);
+      });
+      tracks();
+      arrange(list, s.order);
+      var hidden = 0;
+      each(list.children, function (row) {
+        var head = headOf(statusId(row));
+        row.hidden = !head;
+        if (!head) return;
+        var off = head.classList.contains('spb-col-hidden');
+        hidden += off ? 1 : 0;
+        row.querySelector('input').checked = !off;
+        var n = 0;
+        each(board().querySelectorAll('.spb-col[data-status-id="' + statusId(row) + '"]'), function (col) {
+          n += col.querySelectorAll('.spb-cards > .spb-card').length;
+        });
+        row.querySelector('.spb-count').textContent = String(n);
+      });
+      summary.textContent = hidden ? fmt(i18n.columns_some, hidden) : String(i18n.columns || '');
+      picker.toggleAttribute('data-active', hidden > 0);
+      // Moving a node drops the focus.
+      if (active && active !== document.activeElement && document.contains(active)) active.focus();
+    }
+
+    function send(op, s) {
+      var params = new URLSearchParams();
+      params.set('op', op);
+      if (s) {
+        ['order', 'hidden', 'folded'].forEach(function (key) { params.set(key, s[key].join(',')); });
+      }
+      // One after the other, so the last change is the one that stays.
+      var request = pending.then(function () { return postForm(picker.dataset.url, params); })
+        .then(function (r) {
+          if (!r.ok || !r.data || !r.data.ok) throw new Error('columns');
+        });
+      pending = request.catch(function () { say(String(i18n.columns_failed || ''), true); });
+      return request;
+    }
+
+    function change(fn) {
+      var s = read();
+      fn(s);
+      last = s;
+      apply(s);
+      send('save', s).then(function () { from.textContent = String(i18n.columns_own || ''); }, function () {});
+    }
+
+    function toggle(key, id) {
+      change(function (s) {
+        var i = s[key].indexOf(id);
+        if (i >= 0) s[key].splice(i, 1);
+        else s[key].push(id);
+      });
+    }
+
+    // To the place of the neighbour; the column menu skips hidden ones.
+    function step(id, by, skipHidden) {
+      var s = read();
+      var i = s.order.indexOf(id);
+      var to = i + by;
+      while (skipHidden && s.order[to] && s.hidden.indexOf(s.order[to]) >= 0) to += by;
+      if (i < 0 || !s.order[to]) return;
+      change(function (next) {
+        next.order.splice(i, 1);
+        next.order.splice(to, 0, id);
+      });
+    }
+
+    // --- Menu in the column head ------------------------------------------
+
+    function closeMenu(refocus) {
+      if (!menuButton) return;
+      menu.hidden = true;
+      menuButton.setAttribute('aria-expanded', 'false');
+      if (refocus) menuButton.focus();
+      menuButton = null;
+    }
+
+    function openMenu(button) {
+      closeMenu(false);
+      menuButton = button;
+      button.setAttribute('aria-expanded', 'true');
+      menu.hidden = false;
+      var r = menuAt = button.getBoundingClientRect();
+      var left = Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8);
+      var top = r.bottom + 4;
+      if (top + menu.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - menu.offsetHeight - 4);
+      menu.style.left = Math.max(8, left) + 'px';
+      menu.style.top = top + 'px';
+      menu.querySelector('button').focus();
+    }
+
+    function columnAt(el) {
+      return el && el.closest ? el.closest('.spb-col, .spb-col-total') : null;
+    }
+
+    wrap.addEventListener('click', function (e) {
+      var more = e.target.closest('.spb-col-more');
+      if (more) {
+        if (menuButton === more) closeMenu(true);
+        else openMenu(more);
+        return;
+      }
+      var col = columnAt(e.target);
+      if (col && col.classList.contains('spb-folded') && !col.classList.contains('spb-has-hit')) {
+        toggle('folded', statusId(col));
+      }
+    });
+
+    menu.addEventListener('click', function (e) {
+      var item = e.target.closest('[data-spb-colact]');
+      if (!item || !menuButton) return;
+      var id = statusId(columnAt(menuButton));
+      var act = item.dataset.spbColact;
+      closeMenu(act === 'left' || act === 'right');
+      if (act === 'fold') toggle('folded', id);
+      else if (act === 'hide') toggle('hidden', id);
+      else step(id, act === 'left' ? -1 : 1, true);
+      if (act === 'fold') {
+        var again = headOf(id);
+        if (again) again.querySelector('.spb-unfold').focus();
+      } else if (act === 'hide') {
+        summary.focus();
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      if (menuButton && !menu.contains(e.target) && !menuButton.contains(e.target)) closeMenu(false);
+      if (picker.open && !picker.contains(e.target)) picker.open = false;
+    });
+    // The menu is fixed, so it closes once its button scrolls away. A scroll
+    // that ended just before the click reports late and must not close it.
+    document.addEventListener('scroll', function () {
+      if (!menuButton) return;
+      var r = menuButton.getBoundingClientRect();
+      if (Math.abs(r.top - menuAt.top) > 4 || Math.abs(r.left - menuAt.left) > 4) closeMenu(false);
+    }, { passive: true, capture: true });
+    menu.addEventListener('keydown', function (e) {
+      var items = Array.prototype.slice.call(menu.querySelectorAll('button'));
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeMenu(true);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      }
+    });
+
+    // --- List in the toolbar ----------------------------------------------
+
+    list.addEventListener('change', function (e) {
+      toggle('hidden', statusId(e.target.closest('li')));
+    });
+    list.addEventListener('click', function (e) {
+      var button = e.target.closest('[data-spb-step]');
+      if (button) step(statusId(button.closest('li')), Number(button.dataset.spbStep), false);
+    });
+    picker.addEventListener('click', function (e) {
+      var button = e.target.closest('[data-spb-columns-op]');
+      if (!button) return;
+      var op = button.dataset.spbColumnsOp;
+      if (op === 'reset') {
+        send(op, null).then(function () { location.reload(); }, function () {});
+        return;
+      }
+      send(op, read()).then(function () {
+        from.textContent = String(i18n.columns_default || '');
+        say(String(i18n.columns_default_done || ''), false);
+      }, function () {});
+    });
+    // The button sits at the right end of the toolbar: keep the list on screen.
+    function place() {
+      if (!picker.open) return;
+      var box = picker.querySelector('.spb-teams-list');
+      box.style.left = '0px';
+      var r = box.getBoundingClientRect();
+      var over = r.right - (document.documentElement.clientWidth - 8);
+      if (over > 0) box.style.left = -Math.min(over, Math.max(0, r.left - 8)) + 'px';
+    }
+    picker.addEventListener('toggle', place);
+    window.addEventListener('resize', place);
+    picker.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !picker.open) return;
+      e.stopPropagation();
+      picker.open = false;
+      summary.focus();
+    });
+
+    // --- Dragging a column by its head ------------------------------------
+
+    function clearMarks() {
+      each(board().querySelectorAll('.spb-col-before, .spb-col-after'), function (c) {
+        c.classList.remove('spb-col-before', 'spb-col-after');
+      });
+    }
+
+    function isAfter(col, e) {
+      var r = col.getBoundingClientRect();
+      return getComputedStyle(board()).flexDirection === 'column'
+        ? e.clientY > r.top + r.height / 2
+        : e.clientX > r.left + r.width / 2;
+    }
+
+    wrap.addEventListener('dragstart', function (e) {
+      var head = e.target.closest && e.target.closest('.spb-col-head[draggable="true"]');
+      if (!head) return;
+      closeMenu(false);
+      dragId = statusId(columnAt(head));
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', 'column');
+    });
+    wrap.addEventListener('dragover', function (e) {
+      var col = dragId && columnAt(e.target);
+      if (!col) return;
+      e.preventDefault();
+      clearMarks();
+      if (statusId(col) !== dragId) headOf(statusId(col)).classList.add(isAfter(col, e) ? 'spb-col-after' : 'spb-col-before');
+    });
+    wrap.addEventListener('drop', function (e) {
+      var col = dragId && columnAt(e.target);
+      if (!col) return;
+      e.preventDefault();
+      var id = dragId;
+      var target = statusId(col);
+      var after = isAfter(col, e);
+      dragId = null;
+      clearMarks();
+      if (target === id) return;
+      change(function (s) {
+        s.order.splice(s.order.indexOf(id), 1);
+        s.order.splice(s.order.indexOf(target) + (after ? 1 : 0), 0, id);
+      });
+    });
+    wrap.addEventListener('dragend', function () {
+      dragId = null;
+      clearMarks();
+    });
+
+    wrap.spbColumnTracks = tracks;
+    return {
+      sync: function () { apply(last || read()); },
+      busy: function () { return dragId !== null || menuButton !== null || picker.open; }
+    };
   }
 
   // Team filter: checkboxes in a fold-out; closing it applies a change.

@@ -150,6 +150,15 @@ check('picker: default view first, current queue selected', strpos($html, '<opti
 check('picker: queues and searches in separate groups', strpos($html, '<optgroup label="Queues">') < strpos($html, '<optgroup label="Saved searches">'));
 check('picker: sub-queue indented', strpos($html, "<option value=\"2\" selected>\u{00A0}\u{00A0}\u{00A0}Overdue</option>") !== false);
 check('picker: names escaped', strpos($html, '<b>Acme') === false && strpos($html, '&lt;b&gt;Acme&lt;/b&gt; &quot;mine&quot;') !== false);
+// osTicket stores queue titles HTML-encoded (CustomQueue::update()).
+check('queue title: stored encoding undone', BoardModel::plainTitle('Triage &gt; 48 h') === 'Triage > 48 h'
+    && BoardModel::plainTitle('Backlog &amp; Ideas') === 'Backlog & Ideas' && BoardModel::plainTitle('&quot;A&quot;') === '"A"');
+check('queue title: undone once only, plain text unchanged', BoardModel::plainTitle('&amp;gt;') === '&gt;'
+    && BoardModel::plainTitle('A > B & C') === 'A > B & C');
+$encoded = BoardRenderer::render(BoardModel::build($statuses, array()), array_merge($pickerCtx, array('queues' => array(
+    array('id' => 5, 'label' => BoardModel::plainTitle('&lt;img src=x&gt; &amp; more'), 'depth' => 0, 'group' => 'queue')))));
+check('queue title: escaped exactly once in the picker', strpos($encoded, '>&lt;img src=x&gt; &amp; more</option>') !== false
+    && strpos($encoded, '<img') === false);
 check('picker: no missing notice by default', strpos($html, $strings['queue_missing']) === false);
 $html = BoardRenderer::render(BoardModel::build($statuses, array()), array_merge($pickerCtx, array('queue_id' => 0, 'queue_missing' => true)));
 check('picker: missing notice, default view selected', strpos($html, $strings['queue_missing']) !== false
@@ -384,7 +393,7 @@ check('lanes: department', array_column(BoardModel::lanes($lb, 'dept', '-'), 'la
 
 $grouped = BoardRenderer::render($lb, array_merge($pickerCtx, array('lanes' => $lanes, 'group' => 'org', 'limits' => array(1 => 1))));
 check('lanes: one head row, one section per lane', substr_count($grouped, 'class="spb-head-row"') === 1
-    && substr_count($grouped, '<section class="spb-lane"') === 3 && strpos($grouped, 'style="--spb-cols: 3"') !== false);
+    && substr_count($grouped, '<section class="spb-lane"') === 3 && substr_count($grouped, 'minmax(var(--spb-col-min), 1fr)') === 3);
 check('lanes: cells are columns with status data', substr_count($grouped, 'class="spb-col spb-cell') === 9);
 
 // ------------------------------------------------------ limits, signature
@@ -701,7 +710,7 @@ check('views: empty, control characters, too long, invalid UTF-8 refused', Board
 
 $state = array('queue' => 4, 'teams' => array(0, 2), 'sort' => 'due', 'group' => 'agent');
 $prefs = BoardPrefs::decode(null);
-check('views: empty prefs', $prefs === array('queue' => 0, 'sort' => '', 'group' => '', 'teams' => array(), 'views' => array()));
+check('views: empty prefs', $prefs === array('queue' => 0, 'sort' => '', 'group' => '', 'teams' => array(), 'views' => array(), 'layout' => null));
 $prefs = BoardPrefs::withView($prefs, 'Mine', $state);
 check('views: saved with queue, teams, sort, group', $prefs['views'] === array(array('name' => 'Mine', 'queue' => 4,
     'teams' => array(0, 2), 'sort' => 'due', 'group' => 'agent')));
@@ -714,7 +723,7 @@ check('views: stored list capped', count($full['views']) === BoardPrefs::VIEW_MA
 check('views: a full list takes no new name, still replaces', BoardPrefs::withView($full, 'New', $state) === null
     && BoardPrefs::withView($full, 'V3', $state)['views'][2]['queue'] === 4);
 check('views: junk in storage cleaned', BoardPrefs::decode('{"teams":["2","x"],"views":[{"name":"<b>","queue":"7 OR 1","sort":"evil","group":"x","teams":"1"},{"queue":3},"x"]}')
-    === array('queue' => 0, 'sort' => '', 'group' => '', 'teams' => array(2), 'views' => array(array('name' => '<b>', 'queue' => 0, 'teams' => array(), 'sort' => 'updated', 'group' => ''))));
+    === array('queue' => 0, 'sort' => '', 'group' => '', 'teams' => array(2), 'views' => array(array('name' => '<b>', 'queue' => 0, 'teams' => array(), 'sort' => 'updated', 'group' => '')), 'layout' => null));
 check('views: broken JSON is empty prefs', BoardPrefs::decode('{nope') === BoardPrefs::decode(null));
 
 $views = $prefs['views'];
@@ -767,5 +776,61 @@ check('memory: a new choice goes back into the prefs, the rest stays', $back['qu
 check('memory: unchanged choice, unchanged prefs (no write)', BoardPrefs::withMemory($p, BoardPrefs::memory($p)) === $p);
 check('memory: junk in memory not stored', BoardPrefs::withMemory($p, array('spb:staff_queue' => '-1', 'spb:staff_sort' => 'x'))
     === array_merge($p, array('queue' => 0, 'sort' => '', 'group' => '')));
+
+// 2026-10-10 is a Saturday.
+check('due filter: overdue, today, rest of the week, next week', BoardModel::dueFilter('2026-10-10 08:00:00', $now, false) === 'overdue'
+    && BoardModel::dueFilter('2026-10-10 18:00:00', $now, false) === 'today' && BoardModel::dueFilter('2026-10-11 23:00:00', $now, false) === 'week'
+    && BoardModel::dueFilter('2026-10-12 08:00:00', $now, false) === '');
+check('due filter: week across the turn of the year', BoardModel::dueFilter('2027-01-03 08:00:00', '2026-12-30 09:00:00', false) === 'week'
+    && BoardModel::dueFilter('2027-01-04 08:00:00', '2026-12-30 09:00:00', false) === '');
+check('due filter: no due date, overdue flag', BoardModel::dueFilter('', $now, false) === '' && BoardModel::dueFilter('', $now, true) === 'overdue');
+
+// Column layout ---------------------------------------------------------------
+
+check('layout: IDs cleaned', BoardLayout::ids('3,1,x,-2,0,3, 4,1 OR 1,07') === array(3, 1, 7)
+    && BoardLayout::ids(array('5', 6, array(7), 1.5, null)) === array(5, 6) && BoardLayout::ids(new stdClass()) === array());
+check('layout: at most MAX IDs, oversized input ignored', count(BoardLayout::ids(range(1, 500))) === BoardLayout::MAX
+    && BoardLayout::ids(str_repeat('1,', 5000)) === array());
+check('layout: nothing stored, no layout', BoardLayout::decode(null) === null && BoardLayout::decode('{nope') === null
+    && BoardLayout::decode('{"hidden":[1]}') === null && BoardLayout::decode('{"order":"x"}') === null);
+check('layout: hidden and folded only for listed columns', BoardLayout::decode('{"order":[2,1],"hidden":[1,9],"folded":["2","<b>"]}')
+    === array('order' => array(2, 1), 'hidden' => array(1), 'folded' => array(2)));
+check('layout: new statuses go next to their neighbour', BoardLayout::weave(array(3, 1), array(1, 2, 3)) === array(3, 1, 2)
+    && BoardLayout::weave(array(2), array(1, 2)) === array(1, 2) && BoardLayout::weave(array(2, 1), array()) === array(2, 1));
+$req = BoardLayout::fromRequest(array('order' => '3,99,1', 'hidden' => '1,99', 'folded' => '3'), array(1, 2, 3), null);
+check('layout: unknown statuses dropped from a request', $req === array('order' => array(3, 1), 'hidden' => array(1), 'folded' => array(3)));
+check('layout: columns the page did not show keep place and state', BoardLayout::fromRequest(array('order' => '3,1'), array(1, 2, 3),
+    array('order' => array(1, 2, 3), 'hidden' => array(2, 3), 'folded' => array(2)))
+    === array('order' => array(3, 1, 2), 'hidden' => array(2), 'folded' => array(2)));
+check('layout: empty or malformed request refused', BoardLayout::fromRequest(array(), array(1), null) === null
+    && BoardLayout::fromRequest(array('order' => array(array(1))), array(1), null) === null
+    && BoardLayout::fromRequest(array('order' => '99'), array(1), null) === null);
+check('layout: survives the prefs round trip', BoardPrefs::decode(json_encode(array_merge(BoardPrefs::decode(null), array('layout' => $req))))['layout'] === $req);
+
+$plain = BoardModel::build($statuses, array());
+$ids = static function (array $b): array {
+    return array_map(static function ($c) { return $c['status']['id']; }, $b['columns']);
+};
+$listed = $ids($plain);
+check('layout: without one, the status list decides', $ids(BoardLayout::apply($plain, null)) === $listed);
+$rev = array_reverse($listed);
+$laid = BoardLayout::apply($plain, array('order' => array_merge(array(999), $rev), 'hidden' => array($rev[0]), 'folded' => array($rev[1])));
+check('layout: applied, hidden columns stay in the board', $ids($laid) === $rev
+    && $laid['columns'][0]['status']['hidden'] && !$laid['columns'][1]['status']['hidden'] && $laid['columns'][1]['status']['folded']);
+check('layout: grid skips hidden, narrows folded', substr_count(BoardLayout::tracks($laid['columns'])[0], 'minmax') === count($rev) - 2
+    && strpos(BoardLayout::tracks($laid['columns'])[0], '44px') === 0 && BoardLayout::tracks(array()) === array('none', '0px'));
+
+$colCtx = array_merge($pickerCtx, array('columns_url' => '/c', 'columns_from' => 'own', 'columns_admin' => false));
+$html = BoardRenderer::render($laid, $colCtx);
+check('layout: hidden and folded classes, count in the toolbar', substr_count($html, 'spb-col-hidden"') === 1
+    && substr_count($html, 'spb-folded"') === 1 && strpos($html, '<summary>Columns: 1 hidden</summary>') !== false);
+check('layout: default for everyone only offered to administrators', strpos($html, 'data-spb-columns-op="default"') === false
+    && strpos(BoardRenderer::render($laid, array_merge($colCtx, array('columns_admin' => true))), 'data-spb-columns-op="default"') !== false);
+$evil = $laid;
+$evil['columns'][0]['status']['name'] = '"><img src=x>';
+check('layout: status names escaped in list and menus', strpos(BoardRenderer::render($evil, $colCtx), '<img') === false);
+check('layout: no column controls without the endpoint', strpos(BoardRenderer::render($plain, $pickerCtx), 'data-spb-columns') === false);
+check('layout: same strings in both languages', array_keys(BoardI18n::strings('en')) === array_keys(BoardI18n::strings('de')));
+
 echo "\n$count checks, $failures failed\n";
 exit($failures ? 1 : 0);

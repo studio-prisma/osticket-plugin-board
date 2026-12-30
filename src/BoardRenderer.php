@@ -23,7 +23,9 @@ final class BoardRenderer
      *                      refresh_url, refresh_seconds, signature,
      *                      teams (id => name), team_ids, views
      *                      (BoardPrefs), view_index, view_url, csrf_input,
-     *                      notice, task_search (ticket id => lines);
+     *                      notice, task_search (ticket id => lines),
+     *                      columns_url, columns_admin, columns_from
+     *                      ('own'|'default'|'list', see BoardLayout);
      *                      both: search (bool, adds field and data-search)
      */
     public static function render(array $board, array $ctx): string
@@ -52,6 +54,12 @@ final class BoardRenderer
                     'column_done'   => $t['column_done'],
                     'limit'         => $t['limit'],
                     'limit_over'    => $t['limit_over'],
+                    'columns'       => $t['columns'],
+                    'columns_some'  => $t['columns_some'],
+                    'columns_own'   => $t['columns_own'],
+                    'columns_default' => $t['columns_default'],
+                    'columns_default_done' => $t['columns_default_done'],
+                    'columns_failed' => $t['columns_failed'],
                 ), JSON_UNESCAPED_UNICODE))
             );
             if (!empty($ctx['panel_url'])) {
@@ -74,6 +82,7 @@ final class BoardRenderer
         }
         $lanes = $staff && isset($ctx['lanes']) && is_array($ctx['lanes']) ? $ctx['lanes'] : null;
 
+        $ctx['columns'] = $board['columns'];
         $out = array();
         $out[] = '<div class="spb-wrap">';
         if ($staff && isset($ctx['queues'], $ctx['queue_action'])) {
@@ -103,6 +112,9 @@ final class BoardRenderer
             $out[] = '</div>';
         } else {
             $out[] = self::laneBoard($board, $lanes, $ctx, $attrs);
+        }
+        if ($staff && !empty($ctx['columns_url'])) {
+            $out[] = self::columnMenu($t);
         }
         if ($staff && !empty($ctx['panel_url'])) {
             // Empty shell; board.js fills it with BoardController::staffPanel().
@@ -194,6 +206,10 @@ final class BoardRenderer
             $html .= self::teamPicker($ctx['teams'], $ctx['team_ids'] ?? array(), $t);
         }
 
+        if (!empty($ctx['columns_url'])) {
+            $html .= self::columnPicker($ctx);
+        }
+
         $html .= sprintf('<button type="submit" class="spb-show">%s</button>', self::e($t['queue_show']));
         if (!empty($ctx['search_url'])) {
             $html .= sprintf(' <a class="spb-manage" href="%s">%s</a>', self::e($ctx['search_url']), self::e($t['queue_manage']));
@@ -253,6 +269,69 @@ final class BoardRenderer
     }
 
     /**
+     * Column list in the toolbar: show and hide, reorder, default for all.
+     * Works through board.js; without JavaScript it stays hidden and the
+     * columns keep the stored layout.
+     */
+    private static function columnPicker(array $ctx): string
+    {
+        $t = $ctx['strings'];
+        $rows = '';
+        $hidden = 0;
+        foreach ($ctx['columns'] as $col) {
+            $s = $col['status'];
+            $off = !empty($s['hidden']);
+            $hidden += $off ? 1 : 0;
+            $name = self::e($s['name']);
+            $rows .= sprintf(
+                '<li data-status-id="%1$d"><label class="spb-team"><input type="checkbox"%2$s> <span>%3$s</span></label>'
+                . '<span class="spb-count">%4$d</span>'
+                . '<button type="button" data-spb-step="-1" aria-label="%5$s">&uarr;</button>'
+                . '<button type="button" data-spb-step="1" aria-label="%6$s">&darr;</button></li>',
+                (int) $s['id'],
+                $off ? '' : ' checked',
+                $name,
+                count($col['cards']),
+                self::e(sprintf($t['columns_up'], $s['name'])),
+                self::e(sprintf($t['columns_down'], $s['name']))
+            );
+        }
+        $from = array('own' => 'columns_own', 'default' => 'columns_default')[$ctx['columns_from'] ?? ''] ?? 'columns_list';
+        return sprintf(
+            '<details class="spb-columns" data-spb-columns data-url="%s"%s hidden><summary>%s</summary>'
+            . '<div class="spb-teams-list"><ol>%s</ol><p class="spb-hint" data-spb-columns-from>%s</p>'
+            . '<div class="spb-columns-foot">%s<button type="button" data-spb-columns-op="reset">%s</button></div>'
+            . '</div></details> ',
+            self::e($ctx['columns_url']),
+            $hidden ? ' data-active="1"' : '',
+            self::e($hidden ? sprintf($t['columns_some'], $hidden) : $t['columns']),
+            $rows,
+            self::e($t[$from]),
+            empty($ctx['columns_admin']) ? '' : sprintf(
+                '<button type="button" class="spb-primary" data-spb-columns-op="default">%s</button>',
+                self::e($t['columns_for_all'])
+            ),
+            self::e($t['columns_reset'])
+        );
+    }
+
+    /** One menu for all column heads; board.js opens it at the head's button. */
+    private static function columnMenu(array $t): string
+    {
+        $html = '<div class="spb-colmenu" hidden>';
+        foreach (array('fold', 'hide', 'left', 'right') as $act) {
+            $html .= sprintf('<button type="button" data-spb-colact="%s">%s</button>', $act, self::e($t['column_' . $act]));
+        }
+        return $html . '</div>';
+    }
+
+    /** Classes for a column's stored state, on heads, columns and lane cells. */
+    private static function layoutClass(array $status): string
+    {
+        return (!empty($status['hidden']) ? ' spb-col-hidden' : '') . (!empty($status['folded']) ? ' spb-folded' : '');
+    }
+
+    /**
      * Save the current view under a name, and delete the saved view the
      * board currently shows. Plain POST forms with osTicket's CSRF field;
      * $ctx['csrf_input'] is osTicket's own markup (CSRF::getFormInput()).
@@ -294,7 +373,8 @@ final class BoardRenderer
     }
 
     /**
-     * Search field over the cards already on the board. Filtering happens in
+     * Search field over the cards already on the board, on the agent board
+     * with quick filters by due date next to it. Filtering happens in
      * board.js; without JavaScript the field stays hidden. On the agent
      * board, a link hands the same words to osTicket's own ticket search,
      * for tickets the board doesn't load and for the thread text.
@@ -316,6 +396,14 @@ final class BoardRenderer
             '<input type="search" id="spb-search-input" class="spb-search-input" placeholder="%s" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="spb-search-count">',
             self::e($staff ? $t['search_placeholder'] : $t['search_placeholder_client'])
         );
+        if ($staff) {
+            $html .= sprintf('<span class="spb-duefilters" role="group" aria-label="%s">', self::e($t['filter_label']));
+            foreach (BoardModel::DUE_FILTERS as $f) {
+                $html .= sprintf('<button type="button" data-spb-due="%s" aria-pressed="false">%s <span class="spb-due-count"></span></button>',
+                    $f, self::e($t['filter_' . $f]));
+            }
+            $html .= '</span>';
+        }
         $html .= '<span class="spb-search-count" id="spb-search-count" aria-live="polite"></span>';
         if ($staff && !empty($ctx['search_url'])) {
             $html .= sprintf('<a class="spb-search-more" href="%s" hidden>%s</a>', self::e($ctx['search_url']), self::e($t['search_more']));
@@ -335,14 +423,22 @@ final class BoardRenderer
             ? sprintf('<h3 class="spb-abbreviated" title="%1$s"><span class="spb-abbrev" aria-hidden="true">%2$s</span>'
                 . '<span class="spb-sr">%1$s</span></h3>', self::e($status['name']), self::e($abbrev))
             : sprintf('<h3>%s</h3>', self::e($status['name']));
+        $tools = empty($ctx['columns_url']) ? '' : sprintf(
+            '<button type="button" class="spb-col-tool spb-col-more" aria-haspopup="true" aria-expanded="false" aria-label="%s">&#8943;</button>'
+            . '<button type="button" class="spb-col-tool spb-unfold" aria-label="%s">&rsaquo;</button>',
+            self::e(sprintf($t['column_menu'], $status['name'])),
+            self::e(sprintf($t['column_unfold'], $status['name']))
+        );
         return sprintf(
-            '<%1$s class="spb-col-head%2$s">%3$s<span class="spb-count"%4$s%5$s>%6$s</span></%1$s>',
+            '<%1$s class="spb-col-head%2$s"%7$s>%3$s<span class="spb-count"%4$s%5$s>%6$s</span>%8$s</%1$s>',
             $tag,
             $over ? ' spb-over' : '',
             $heading,
             $limit > 0 ? sprintf(' data-limit="%d"', $limit) : '',
             $over ? sprintf(' title="%s"', self::e(sprintf($t['limit_over'], $limit))) : '',
-            self::e($limit > 0 ? sprintf($t['limit'], $count, $limit) : (string) $count)
+            self::e($limit > 0 ? sprintf($t['limit'], $count, $limit) : (string) $count),
+            $tools !== '' ? ' draggable="true"' : '',
+            $tools
         );
     }
 
@@ -351,8 +447,9 @@ final class BoardRenderer
         $t = $ctx['strings'];
         $s = $col['status'];
         $html = sprintf(
-            '<section class="spb-col spb-state-%s" data-status-id="%d" data-status-name="%s" data-state="%s"%s>',
+            '<section class="spb-col spb-state-%s%s" data-status-id="%d" data-status-name="%s" data-state="%s"%s>',
             self::e($s['state']),
+            $staff ? self::layoutClass($s) : '',
             (int) $s['id'],
             self::e($s['name']),
             self::e($s['state']),
@@ -402,16 +499,18 @@ final class BoardRenderer
     private static function laneBoard(array $board, array $lanes, array $ctx, string $attrs): string
     {
         $t = $ctx['strings'];
+        list($tracks, $min) = BoardLayout::tracks($board['columns']);
         $html = sprintf(
-            '<div class="spb-board spb-grouped" style="--spb-cols: %d"%s>',
-            count($board['columns']),
+            '<div class="spb-board spb-grouped" style="--spb-tracks: %s; --spb-min: %s"%s>',
+            $tracks,
+            $min,
             $attrs
         );
 
         $html .= '<div class="spb-head-row">';
         foreach ($board['columns'] as $col) {
-            $html .= sprintf('<div class="spb-col-total spb-state-%s" data-status-id="%d">',
-                self::e($col['status']['state']), (int) $col['status']['id']);
+            $html .= sprintf('<div class="spb-col-total spb-state-%s%s" data-status-id="%d">',
+                self::e($col['status']['state']), self::layoutClass($col['status']), (int) $col['status']['id']);
             $html .= self::columnHead($col['status'], count($col['cards']), $ctx, 'div');
             if (self::isDisabled($col['status'])) {
                 $html .= sprintf('<p class="spb-col-note spb-disabled-note">%s</p>', self::e($t['status_disabled']));
@@ -433,8 +532,9 @@ final class BoardRenderer
             foreach ($lane['columns'] as $col) {
                 $s = $col['status'];
                 $html .= sprintf(
-                    '<div class="spb-col spb-cell spb-state-%s" data-status-id="%d" data-status-name="%s" data-state="%s"%s>',
+                    '<div class="spb-col spb-cell spb-state-%s%s" data-status-id="%d" data-status-name="%s" data-state="%s"%s>',
                     self::e($s['state']),
+                    self::layoutClass($s),
                     (int) $s['id'],
                     self::e($s['name']),
                     self::e($s['state']),
@@ -457,6 +557,12 @@ final class BoardRenderer
         if (!empty($ctx['search'])) {
             $taskLines = $staff ? ($ctx['task_search'][(int) $c['id']] ?? array()) : array();
             $search = sprintf(' data-search="%s"', self::e(BoardModel::searchText($c, $taskLines, $staff)));
+        }
+        // Open tickets only, like the due tag.
+        $filter = $staff && $state === 'open'
+            ? BoardModel::dueFilter($c['due_raw'], (string) ($ctx['now'] ?? ''), $c['overdue']) : '';
+        if ($filter !== '') {
+            $search .= sprintf(' data-due="%s"', self::e($filter));
         }
         $html = sprintf(
             '<li class="spb-card" data-ticket-id="%d" data-number="%s"%s%s>',

@@ -141,4 +141,4 @@ Replace the folder `include/plugins/board/` with the new release. Settings live 
 
 ## Uninstalling
 
-Admin Panel → Plugins → Ticket Board → Delete, then remove `include/plugins/board/`. What stays are the agents' board preferences (last view, sort, grouping, team filter, saved views), one row per agent in the config table; remove them with `DELETE FROM <prefix>config WHERE namespace LIKE 'studio-prisma.board.staff.%'` (`<prefix>` is usually `ost_`).
+Admin Panel → Plugins → Ticket Board → Delete, then remove `include/plugins/board/`. What stays are the agents' board preferences (last view, sort, grouping, team filter, saved views, column layout), one row per agent, and the default column layout in the config table; remove them with `DELETE FROM <prefix>config WHERE namespace LIKE 'studio-prisma.board.staff.%' OR namespace = 'studio-prisma.board.default'` (`<prefix>` is usually `ost_`).

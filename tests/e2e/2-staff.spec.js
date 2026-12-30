@@ -339,6 +339,12 @@ test.describe('queues and saved searches as filters', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a title with special characters reads as typed, in the picker and the heading', async ({ page }) => {
+    await pick(page, 'Acme > 48 h & more');
+    await expect(page.locator('h1.spb-title')).toHaveText('Board: Acme > 48 h & more');
+    await expect(page.locator('#spb-queue option:checked')).toHaveText('Acme > 48 h & more');
+  });
+
   test('a queue applies its criteria: Closed shows closed tickets only', async ({ page }) => {
     await pick(page, 'Closed');
     const states = await page.$$eval('.spb-card', (els) => els.map((e) => e.closest('.spb-col').dataset.state));

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+### Added
+
+- Quick filters next to the search on the agent board: Overdue, Today, This week, each with its count. One click filters, a second click clears. They work in the browser like the search, combine with it, and stay through live refresh and reloads in the same tab. "This week" runs from today to Sunday and leaves out overdue tickets.
+- Column layout on the agent board: drag a column by its head, or use its menu to move, collapse or hide it. A collapsed column is a narrow strip that still takes cards. "Columns" in the toolbar lists all columns with checkbox, count and arrows. Changes are saved at once for the agent; administrators can make their layout the default for everyone. An agent's own layout wins over the default, "Reset" goes back to it. Stored in osTicket's config table through `POST /scp/ajax.php/board/columns` (CSRF-checked). While searching, a hidden or collapsed column with a match is shown.
+
+### Fixed
+
+- Queue and saved-search names with `&`, `<`, `>` or quotes showed as `&amp;`, `&gt;` and so on in the View picker and the page heading. osTicket stores these titles HTML-encoded, and the board encoded them a second time.
+
 ### Changed
 
 - CI: all GitHub actions pinned to commit SHAs instead of tags; actionlint runs from the shared
@@ -124,7 +135,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - English and German UI strings.
 - Local test stack (osTicket 1.18.4, MariaDB, Mailpit) and Playwright end-to-end suite.
 
-[Unreleased]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.4.0...v0.5.0
