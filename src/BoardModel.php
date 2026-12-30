@@ -321,15 +321,19 @@ final class BoardModel
     /**
      * Fingerprint of what a board shows, for the live refresh. Changes when
      * a ticket appears, disappears, moves, gets reassigned, re-prioritised,
-     * re-dated or re-parented; not on fields the board doesn't show.
+     * re-dated or re-parented, or when one of its tasks is added, removed,
+     * closed or reopened; not on fields the board doesn't show.
+     *
+     * @param array<int, string[]> $tasks  'state' of BoardController::taskIndex()
      */
-    public static function signature(array $rows): string
+    public static function signature(array $rows, array $tasks = array()): string
     {
         $parts = array();
         foreach ($rows as $r) {
             $r = self::normalise($r);
             $parts[$r['id']] = array($r['status_id'], $r['pid'], $r['updated_raw'], $r['assignee'], $r['team'],
-                $r['due_raw'], $r['urgency'], $r['dept'], $r['org'], $r['subject'], $r['overdue']);
+                $r['due_raw'], $r['urgency'], $r['dept'], $r['org'], $r['subject'], $r['overdue'],
+                $tasks[$r['id']] ?? array());
         }
         ksort($parts);
         // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- change fingerprint of the board, not a security use

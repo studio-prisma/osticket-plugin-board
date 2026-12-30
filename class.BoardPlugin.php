@@ -51,7 +51,7 @@ require_once __DIR__ . '/src/BoardAiTools.php';
 class BoardPlugin extends Plugin
 {
     /** Mirrors plugin.php; used for cache-busting the asset URLs only. */
-    public const VERSION = '0.9.0';
+    public const VERSION = '0.9.1';
 
     /** Route bases, relative to ROOT_PATH. */
     public const STAFF_BASE = 'scp/ajax.php/board';

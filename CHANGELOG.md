@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-30
+
+### Fixed
+
+- Live refresh notices task changes. A task added, removed, closed or reopened elsewhere now updates the "open tasks" badge within the refresh interval; before, only the next board load did. Tasks the agent may not open don't trigger a refresh.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added
@@ -135,7 +141,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - English and German UI strings.
 - Local test stack (osTicket 1.18.4, MariaDB, Mailpit) and Playwright end-to-end suite.
 
-[Unreleased]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/studio-prisma/osticket-plugin-board/compare/v0.6.0...v0.7.0
