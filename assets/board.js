@@ -903,6 +903,7 @@
     var from = picker.querySelector('[data-spb-columns-from]');
     var menu = wrap.querySelector('.spb-colmenu');
     var menuButton = null;
+    var menuAt = null; // where the button was when the menu opened
     var dragId = null;
     var last = null; // this tab's latest layout, wins over a live refresh
     var pending = Promise.resolve();
@@ -1063,7 +1064,7 @@
       menuButton = button;
       button.setAttribute('aria-expanded', 'true');
       menu.hidden = false;
-      var r = button.getBoundingClientRect();
+      var r = menuAt = button.getBoundingClientRect();
       var left = Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8);
       var top = r.bottom + 4;
       if (top + menu.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - menu.offsetHeight - 4);
@@ -1110,7 +1111,13 @@
       if (menuButton && !menu.contains(e.target) && !menuButton.contains(e.target)) closeMenu(false);
       if (picker.open && !picker.contains(e.target)) picker.open = false;
     });
-    document.addEventListener('scroll', function () { closeMenu(false); }, { passive: true, capture: true });
+    // The menu is fixed, so it closes once its button scrolls away. A scroll
+    // that ended just before the click reports late and must not close it.
+    document.addEventListener('scroll', function () {
+      if (!menuButton) return;
+      var r = menuButton.getBoundingClientRect();
+      if (Math.abs(r.top - menuAt.top) > 4 || Math.abs(r.left - menuAt.left) > 4) closeMenu(false);
+    }, { passive: true, capture: true });
     menu.addEventListener('keydown', function (e) {
       var items = Array.prototype.slice.call(menu.querySelectorAll('button'));
       var i = items.indexOf(document.activeElement);

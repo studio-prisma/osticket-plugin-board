@@ -190,6 +190,20 @@ test.describe('own layout', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a scroll that just ended leaves the menu open, scrolling on closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 500 });
+    await openBoard(page);
+    // Click in the same task as the scroll: its event arrives after the menu opened.
+    await page.evaluate(() => {
+      window.scrollTo(0, 60);
+      document.querySelector('.spb-col-more').click();
+    });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.spb-colmenu')).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 160));
+    await expect(page.locator('.spb-colmenu')).toBeHidden();
+  });
+
   test('no sideways page scroll and menus on screen at every width', async ({ page }) => {
     for (const width of [375, 768, 1024, 1440, 2560]) {
       await page.setViewportSize({ width, height: 900 });
