@@ -137,7 +137,11 @@ final class BoardController
         $strings = BoardI18n::strings(self::language());
         $view = self::staffView($thisstaff, $_GET);
 
-        $board = BoardModel::build($view['statuses'], $view['result']['rows'], $view['sort']);
+        $default = BoardLayout::loadDefault();
+        $board = BoardLayout::apply(
+            BoardModel::build($view['statuses'], $view['result']['rows'], $view['sort']),
+            $view['layout'] ?? $default
+        );
         $lanes = $view['group'] !== ''
             ? BoardModel::lanes($board, $view['group'], $strings['lane_none_' . $view['group']])
             : null;
@@ -175,6 +179,9 @@ final class BoardController
             'views'         => $view['views'],
             'view_index'    => $view['view_index'],
             'view_url'      => $base . '/view',
+            'columns_url'   => $base . '/columns',
+            'columns_admin' => (bool) $thisstaff->isAdmin(),
+            'columns_from'  => $view['layout'] ? 'own' : ($default ? 'default' : 'list'),
             'csrf_input'    => self::csrfInput(),
             'notice'        => self::takeNotice(),
             'refresh_url'   => $s['refresh_seconds'] > 0 ? $base . '/state' : '',
@@ -183,7 +190,7 @@ final class BoardController
         ));
 
         $q = $view['queue'];
-        return self::page('staff', $q ? $strings['title'] . ': ' . $q->getName() : $strings['title'], $html);
+        return self::page('staff', $q ? $strings['title'] . ': ' . BoardModel::plainTitle((string) $q->getName()) : $strings['title'], $html);
     }
 
     /**
@@ -240,6 +247,7 @@ final class BoardController
             'teams'         => $teams,
             'team_options'  => $teamOptions,
             'views'         => $prefs['views'],
+            'layout'        => $prefs['layout'],
             'view_index'    => BoardPrefs::matchView($prefs['views'], $state),
             'state'         => $state,
         );
@@ -298,6 +306,60 @@ final class BoardController
 
         Http::redirect(ROOT_PATH . BoardPlugin::STAFF_BASE . ($target !== '' ? '?queue=' . $target : ''));
         exit;
+    }
+
+    /**
+     * Column layout: op=save stores the agent's own, op=default makes it the
+     * default for everyone (administrators only), op=reset drops the
+     * agent's own. Writes only to the board's own config rows.
+     */
+    public static function staffColumns(): string
+    {
+        global $thisstaff, $ost;
+
+        header('Cache-Control: no-store');
+        if (!self::$settings['enable_staff'] || !($thisstaff instanceof Staff)) {
+            return self::json(404, array('error' => 'not_found'));
+        }
+        if (self::staffGated($thisstaff)) {
+            return self::json(403, array('error' => 'account_action_required'));
+        }
+        if (!$ost || !$ost->checkCSRFToken()) {
+            return self::json(400, array('error' => 'csrf'));
+        }
+        $op = is_string($_POST['op'] ?? null) ? $_POST['op'] : '';
+        if (!in_array($op, array('save', 'default', 'reset'), true)) {
+            return self::json(422, array('error' => 'invalid_op'));
+        }
+        if ($op === 'default' && !$thisstaff->isAdmin()) {
+            return self::json(403, array('error' => 'forbidden'));
+        }
+
+        $sid = (int) $thisstaff->getId();
+        $prefs = BoardPrefs::load($sid);
+        $layout = null;
+        if ($op !== 'reset') {
+            $layout = BoardLayout::fromRequest(
+                $_POST,
+                array_column(BoardQuery::statuses(1), 'id'),
+                $prefs['layout'] ?? BoardLayout::loadDefault()
+            );
+            if ($layout === null) {
+                return self::json(422, array('error' => 'invalid_layout'));
+            }
+        }
+        if ($op === 'default') {
+            if (!BoardLayout::saveDefault($layout)) {
+                return self::json(500, array('error' => 'not_saved'));
+            }
+            // The administrator follows the default from here on.
+            $layout = null;
+        }
+        $prefs['layout'] = $layout;
+        if (!BoardPrefs::save($sid, $prefs)) {
+            return self::json(500, array('error' => 'not_saved'));
+        }
+        return self::json(200, array('ok' => true));
     }
 
     public const NOTICE_SESSION_KEY = 'spb:staff_notice';

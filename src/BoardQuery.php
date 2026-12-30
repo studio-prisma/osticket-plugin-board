@@ -190,7 +190,7 @@ final class BoardQuery
                 }
                 $out[] = array(
                     'id'    => (int) $q->getId(),
-                    'label' => (string) $q->getName(),
+                    'label' => BoardModel::plainTitle((string) $q->getName()),
                     'depth' => $depth,
                     'group' => $group,
                 );

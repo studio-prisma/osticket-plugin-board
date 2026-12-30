@@ -113,11 +113,12 @@
   color: var(--spb-muted);
 }
 
-.spb-teams {
+.spb-teams,
+.spb-columns {
   position: relative;
 }
 
-.spb-teams > summary {
+:is(.spb-teams, .spb-columns) > summary {
   list-style: none;
   cursor: pointer;
   min-width: 160px;
@@ -129,11 +130,11 @@
   position: relative;
 }
 
-.spb-teams > summary::-webkit-details-marker {
+:is(.spb-teams, .spb-columns) > summary::-webkit-details-marker {
   display: none;
 }
 
-.spb-teams > summary::after {
+:is(.spb-teams, .spb-columns) > summary::after {
   content: "";
   position: absolute;
   right: 10px;
@@ -147,12 +148,12 @@
   opacity: 0.6;
 }
 
-.spb-teams[data-active] > summary {
+:is(.spb-teams, .spb-columns)[data-active] > summary {
   box-shadow: inset 0 0 0 1.5px var(--spb-accent);
   font-weight: 600;
 }
 
-.spb-teams > summary:focus-visible {
+:is(.spb-teams, .spb-columns) > summary:focus-visible {
   outline: 2px solid var(--spb-accent);
   outline-offset: 2px;
 }
@@ -272,6 +273,52 @@
 .spb-search-input:focus {
   outline: 2px solid var(--spb-accent);
   outline-offset: 1px;
+}
+
+/* Quick filters by due date. */
+.spb-duefilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.spb-duefilters button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--spb-col-bg);
+  box-shadow: inset 0 0 0 0.5px var(--spb-border);
+  color: var(--spb-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.spb-due-count {
+  margin-left: 3px;
+  color: var(--spb-muted);
+}
+
+.spb-duefilters [data-spb-due="overdue"] .spb-due-count {
+  color: var(--spb-overdue);
+}
+
+.spb-duefilters button[aria-pressed="true"] {
+  background: var(--spb-accent-fill);
+  box-shadow: none;
+}
+
+.spb-duefilters button[aria-pressed="true"],
+.spb-duefilters button[aria-pressed="true"] .spb-due-count {
+  color: #fff;
+}
+
+.spb-duefilters button:focus-visible {
+  outline: 2px solid var(--spb-accent);
+  outline-offset: 2px;
 }
 
 .spb-search-count {
@@ -1088,9 +1135,10 @@
 .spb-grouped .spb-head-row,
 .spb-grouped .spb-lane-cells {
   display: grid;
-  grid-template-columns: repeat(var(--spb-cols), minmax(var(--spb-col-min), 1fr));
+  /* Set per board: BoardLayout::tracks() and board.js. */
+  grid-template-columns: var(--spb-tracks);
   gap: 12px;
-  min-width: calc(var(--spb-cols) * var(--spb-col-min) + (var(--spb-cols) - 1) * 12px);
+  min-width: var(--spb-min);
 }
 
 .spb-grouped .spb-head-row {
@@ -1148,6 +1196,190 @@
   padding: 16px 4px;
 }
 
+/* Column layout: hide, collapse, reorder ----------------------------------- */
+
+.spb-columns[hidden],
+.spb-colmenu[hidden],
+.spb-columns li[hidden],
+.spb-col-hidden:not(.spb-has-hit) {
+  display: none;
+}
+
+.spb-columns .spb-teams-list {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(560px, 70vh);
+  box-sizing: border-box;
+}
+
+.spb-columns ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.spb-columns li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.spb-columns li .spb-team {
+  flex: 1;
+  min-width: 0;
+}
+
+.spb-columns li .spb-team span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spb-columns li button,
+.spb-col-tool {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--spb-muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.spb-columns li:first-child button[data-spb-step="-1"],
+.spb-columns li:last-child button[data-spb-step="1"] {
+  visibility: hidden;
+}
+
+.spb-columns li button:hover,
+.spb-col-tool:hover,
+.spb-colmenu button:hover {
+  background: var(--spb-fill);
+}
+
+.spb-columns .spb-hint {
+  margin: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--spb-border);
+}
+
+.spb-columns-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 8px 4px;
+}
+
+.spb-columns-foot button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--spb-fill);
+  color: var(--spb-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.spb-columns-foot .spb-primary {
+  background: var(--spb-accent-fill);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* The tools need board.js. */
+.spb-col-tool,
+.spb-columns-ready .spb-folded:not(.spb-has-hit) .spb-col-more {
+  display: none;
+}
+
+.spb-columns-ready .spb-col-more,
+.spb-columns-ready .spb-folded:not(.spb-has-hit) .spb-unfold {
+  display: block;
+}
+
+.spb-columns-ready .spb-col-head {
+  cursor: grab;
+}
+
+.spb-colmenu {
+  position: fixed;
+  z-index: 11;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: var(--spb-radius);
+  background: var(--spb-drawer-solid);
+  box-shadow: var(--spb-shadow-raised);
+}
+
+.spb-colmenu button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--spb-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spb-col-tool:focus-visible,
+.spb-columns button:focus-visible,
+.spb-colmenu button:focus-visible {
+  outline: 2px solid var(--spb-accent);
+  outline-offset: -2px;
+}
+
+/* Collapsed: a narrow strip that still takes cards. */
+.spb-folded:not(.spb-has-hit) {
+  flex: 0 0 44px;
+  max-width: 44px;
+  cursor: pointer;
+}
+
+.spb-folded:not(.spb-has-hit) > .spb-cards,
+.spb-folded:not(.spb-has-hit) > .spb-col-note {
+  display: none;
+}
+
+.spb-folded:not(.spb-has-hit) > .spb-col-head {
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.spb-folded:not(.spb-has-hit) > .spb-col-head h3 {
+  order: 1;
+  flex: none;
+  max-height: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.spb-folded:not(.spb-has-hit) > .spb-col-head .spb-count {
+  padding: 1px 4px;
+}
+
+/* Where a dragged column lands. */
+.spb-board .spb-col-before {
+  box-shadow: -4px 0 0 -1px var(--spb-accent);
+}
+
+.spb-board .spb-col-after {
+  box-shadow: 4px 0 0 -1px var(--spb-accent);
+}
+
 /* Live refresh ------------------------------------------------------------- */
 
 .spb-updates {
@@ -1188,6 +1420,38 @@
     flex-basis: auto;
     width: 100%;
     max-width: none;
+  }
+
+  .spb-board:not(.spb-grouped) > .spb-folded:not(.spb-has-hit) {
+    flex-basis: auto;
+    max-width: none;
+    min-height: 0;
+  }
+
+  .spb-board:not(.spb-grouped) > .spb-folded:not(.spb-has-hit) > .spb-col-head {
+    flex-direction: row;
+    padding: 8px 12px;
+  }
+
+  .spb-board:not(.spb-grouped) > .spb-folded:not(.spb-has-hit) > .spb-col-head h3 {
+    order: 0;
+    flex: 1;
+    writing-mode: horizontal-tb;
+  }
+
+  .spb-duefilters button {
+    min-height: 44px;
+  }
+
+  .spb-columns li button,
+  .spb-col-tool {
+    width: 44px;
+    height: 44px;
+  }
+
+  .spb-colmenu button,
+  .spb-columns-foot button {
+    min-height: 44px;
   }
 
   .spb-drawer {

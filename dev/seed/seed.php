@@ -314,6 +314,8 @@ function search(string $title, int $staffId, array $criteria): int
 
 $searches = array(
     'acme'  => search('Acme tickets', $adminId, array(array('user__emails__address', 'contains', '@acme.example'))),
+    // Stored encoded, as CustomQueue::update() does it.
+    'encoded' => search('Acme &gt; 48 h &amp; more', $adminId, array(array('user__emails__address', 'contains', '@acme.example'))),
     'sales' => search('Sales private search', (int) $agent->getId(),
         array(array('status__state', 'includes', array('open' => 'Open')))),
 );

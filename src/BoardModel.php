@@ -97,6 +97,18 @@ final class BoardModel
         return array('columns' => array_values($columns), 'count' => count($byId));
     }
 
+    /**
+     * A queue or saved-search title as typed. CustomQueue::update() stores
+     * titles HTML-encoded (Format::htmlchars), unlike status, team and
+     * department names, so escaping them on output would encode them twice.
+     * Decoded exactly once; the result is plain text and still has to pass
+     * through BoardRenderer::e().
+     */
+    public static function plainTitle(string $stored): string
+    {
+        return htmlspecialchars_decode($stored, ENT_QUOTES | ENT_HTML401);
+    }
+
     /** Longest abbreviation a column head shows, in characters. */
     public const ABBREV_MAX = 12;
 
@@ -254,6 +266,29 @@ final class BoardModel
             return array('kind' => 'tomorrow', 'days' => 1);
         }
         return array('kind' => $days <= 7 ? 'soon' : 'later', 'days' => $days);
+    }
+
+    /** Quick filters by due date, in display order. */
+    public const DUE_FILTERS = array('overdue', 'today', 'week');
+
+    /**
+     * The narrowest quick filter a ticket falls under: overdue, today, or
+     * week (later this calendar week, Monday to Sunday); '' for none. The
+     * "week" filter shows today's tickets too, but not overdue ones.
+     */
+    public static function dueFilter(string $dueRaw, string $nowRaw, bool $overdue): string
+    {
+        $due = self::dueState($dueRaw, $nowRaw, $overdue);
+        if ($due === null) {
+            return '';
+        }
+        if ($due['kind'] === 'overdue' || $due['kind'] === 'today') {
+            return $due['kind'];
+        }
+        $week = static function (string $raw): string {
+            return date('oW', (int) strtotime(substr($raw, 0, 10)));
+        };
+        return $week($dueRaw) === $week($nowRaw) ? 'week' : '';
     }
 
     /**

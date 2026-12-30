@@ -141,4 +141,4 @@ Den Ordner `include/plugins/board/` durch das neue Release ersetzen. Die Einstel
 
 ## Deinstallieren
 
-Admin Panel → Plugins → Ticket Board → Delete, danach `include/plugins/board/` löschen. Zurück bleiben die Board-Einstellungen der Agenten (letzte Ansicht, Sortierung, Gruppierung, Team-Filter, gespeicherte Ansichten), eine Zeile pro Agent in der Config-Tabelle; entfernen mit `DELETE FROM <prefix>config WHERE namespace LIKE 'studio-prisma.board.staff.%'` (`<prefix>` meist `ost_`).
+Admin Panel → Plugins → Ticket Board → Delete, danach `include/plugins/board/` löschen. Zurück bleiben die Board-Einstellungen der Agenten (letzte Ansicht, Sortierung, Gruppierung, Team-Filter, gespeicherte Ansichten, Spalten-Layout), eine Zeile pro Agent, und das Standard-Layout der Spalten in der Config-Tabelle; entfernen mit `DELETE FROM <prefix>config WHERE namespace LIKE 'studio-prisma.board.staff.%' OR namespace = 'studio-prisma.board.default'` (`<prefix>` meist `ost_`).
