@@ -173,6 +173,42 @@ test.describe('live refresh', () => {
     }
   });
 
+  test('a request without an answer is dropped after ten seconds, the next round works', async ({ page }) => {
+    const errors = watchErrors(page);
+    // Timers run on a clock the test moves, so no round has to be waited for.
+    await page.clock.install();
+    await staffLogin(page, env.SPB_ADMIN_USER, env.SPB_ADMIN_PASS);
+    await openBoard(page, 'queue=all&group=&sort=updated');
+    const isState = (url) => url.pathname.endsWith('/board/state');
+    const isBoard = (url) => url.pathname.endsWith('/ajax.php/board');
+    const sent = (match) => page.waitForRequest((r) => match(new URL(r.url())), { timeout: 15000 });
+    const dropped = (match) => page.waitForEvent('requestfailed', { predicate: (r) => match(new URL(r.url())), timeout: 15000 });
+    const after = async (ms, event) => { await page.clock.fastForward(ms); return event; };
+    // The first request of each kind never gets an answer.
+    const held = [];
+    const hold = (route) => { held.push(route); };
+    await page.route(isState, hold, { times: 1 });
+    await page.route(isBoard, hold, { times: 1 });
+
+    try {
+      changeElsewhere(t.G1, seed.status.in_progress);
+      // Seconds 15 and 25: fingerprint asked for, given up.
+      await after(15000, sent(isState));
+      await after(10000, dropped(isState));
+      // Seconds 30 and 40: fingerprint answered, the new board hangs, given up.
+      await after(5000, sent(isBoard));
+      await after(10000, dropped(isBoard));
+      // Second 45: everything answers again.
+      await page.clock.fastForward(5000);
+      await expect(page.locator(`.spb-col[data-status-name="In Progress"] .spb-card[data-number="${n.G1}"]`)).toHaveCount(1, { timeout: 15000 });
+      expect(errors).toEqual([]);
+    } finally {
+      // A request still open would keep the page from closing.
+      await Promise.all(held.map((route) => route.abort().catch(() => {})));
+      changeElsewhere(t.G1, seed.status.open);
+    }
+  });
+
   test('a task closed elsewhere updates the badge without a reload', async ({ page }) => {
     const errors = watchErrors(page);
     await staffLogin(page, env.SPB_ADMIN_USER, env.SPB_ADMIN_PASS);

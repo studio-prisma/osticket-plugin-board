@@ -32,4 +32,9 @@ RUN printf 'sendmail_path = "/usr/bin/msmtp -t --host=mail --port=1025 --from=he
       > /usr/local/etc/php/conf.d/mail.ini \
  && sed -ri 's#AllowOverride None#AllowOverride All#g' /etc/apache2/apache2.conf
 
+# Access log with arrival time, process and duration (microseconds), so a
+# request that hung can be told from one that never arrived.
+RUN sed -ri 's#^(\s*CustomLog \S+) .*#\1 "%t pid=%P us=%D %>s \\"%r\\""#' /etc/apache2/sites-available/000-default.conf \
+ && grep -q 'us=%D' /etc/apache2/sites-available/000-default.conf
+
 WORKDIR /var/www/html

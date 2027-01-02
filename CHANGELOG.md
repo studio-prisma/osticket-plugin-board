@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+
+- Live refresh gives up on a request after ten seconds and tries again in the next round. Before, a board request the server never answered stopped live refresh until the page was reloaded.
+
+### Changed
+
+- CI: a failed end-to-end run keeps the web server and database logs of the test stack next to the Playwright report.
+
 ## [0.9.1] - 2026-12-30
 
 ### Fixed

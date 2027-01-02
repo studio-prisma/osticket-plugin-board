@@ -4,6 +4,7 @@ osTicket 1.18.4 on PHP 8.3 / Apache, MariaDB 11.4 and Mailpit, all on `127.0.0.1
 
 ```bash
 ./dev/up.sh      # build, install, seed
+./dev/logs.sh    # save server logs to dev/local/server-logs/
 ./dev/down.sh    # stop and delete (the database lives on tmpfs)
 ./dev/try.sh     # fresh stack, end-to-end suite, then open it in Chrome
 ```
