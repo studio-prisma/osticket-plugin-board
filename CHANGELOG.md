@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- New example colour in the theming section of the README and the stylesheet comment.
 - CI: a failed end-to-end run keeps the web server and database logs of the test stack next to the Playwright report.
 
 ## [0.9.1] - 2026-12-30

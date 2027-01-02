@@ -99,7 +99,7 @@ Kurzfassung:
 Farben und Radien sind CSS-Variablen auf `.spb-wrap`. Überschreiben im eigenen Stylesheet:
 
 ```css
-.spb-wrap { --spb-accent: #330066; --spb-radius: 8px; }
+.spb-wrap { --spb-accent: #1f4e79; --spb-radius: 8px; }
 ```
 
 Alle Variablen stehen oben in [assets/board.css](assets/board.css). Ein dunkles Theme setzt auch die Flächen: `--spb-drawer-bg`, `--spb-drawer-solid`, `--spb-card-bg`, `--spb-col-bg`, `--spb-fill`, und `--spb-accent-fill`, wenn der Akzent zu hell für weiße Schrift ist.

@@ -99,7 +99,7 @@ Short version:
 Colours and radii are CSS custom properties on `.spb-wrap`. Override them from your own stylesheet:
 
 ```css
-.spb-wrap { --spb-accent: #330066; --spb-radius: 8px; }
+.spb-wrap { --spb-accent: #1f4e79; --spb-radius: 8px; }
 ```
 
 All properties: top of [assets/board.css](assets/board.css). A dark theme sets the surfaces too: `--spb-drawer-bg`, `--spb-drawer-solid`, `--spb-card-bg`, `--spb-col-bg`, `--spb-fill`, and `--spb-accent-fill` when the accent is too light to carry white text.
