@@ -4,7 +4,7 @@
  * Every colour and radius is a custom property on .spb-wrap. A theme
  * overrides them without touching this file, e.g. in a custom stylesheet:
  *
- *   .spb-wrap { --spb-accent: #330066; --spb-radius: 8px; }
+ *   .spb-wrap { --spb-accent: #1f4e79; --spb-radius: 8px; }
  *
  * Design notes: hierarchy comes from type weight and spacing, not from
  * coloured borders. Status colour appears once per column, as a dot.
