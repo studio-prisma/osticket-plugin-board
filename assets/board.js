@@ -51,6 +51,21 @@
     });
   }
 
+  // GET for live refresh that gives up after ten seconds. Without a limit a
+  // request the server never answers would block the following rounds.
+  // read() takes the response; the limit covers its body too.
+  var GET_LIMIT = 10000;
+  function getWithin(url, options, read) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, GET_LIMIT) : 0;
+    options.credentials = 'same-origin';
+    if (ctl) options.signal = ctl.signal;
+    function done() { clearTimeout(timer); }
+    var result = fetch(url, options).then(read);
+    result.then(done, done);
+    return result;
+  }
+
   function initWrap(wrap) {
     if (!wrap || wrap.dataset.spbReady === '1') return;
     var first = wrap.querySelector('.spb-board');
@@ -694,11 +709,10 @@
       var focused = document.activeElement && document.activeElement.closest
         ? document.activeElement.closest('.spb-card') : null;
       var focusId = focused ? focused.dataset.ticketId : null;
-      fetch(location.pathname + location.search, { credentials: 'same-origin' })
-        .then(function (res) {
-          if (!res.ok) throw new Error(String(res.status));
-          return res.text();
-        })
+      getWithin(location.pathname + location.search, {}, function (res) {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.text();
+      })
         .then(function (html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
           var fresh = doc.querySelector('.spb-wrap .spb-board');
@@ -723,8 +737,9 @@
 
     function check() {
       if (document.hidden || running) return;
-      fetch(stateUrl(), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (res) { return res.ok ? res.json() : null; })
+      getWithin(stateUrl(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } }, function (res) {
+        return res.ok ? res.json() : null;
+      })
         .then(function (data) {
           if (!data || !data.signature || data.signature === known) return;
           if (hooks.idle()) {

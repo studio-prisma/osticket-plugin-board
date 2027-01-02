@@ -10,6 +10,8 @@ name: spb-dev
 services:
   db:
     image: mariadb:11.4
+    # Slow statements with their lock time, collected by logs.sh.
+    command: ["--slow-query-log=1", "--slow-query-log-file=slow.log", "--long-query-time=1"]
     environment:
       MARIADB_DATABASE: osticket
       MARIADB_USER: osticket
